@@ -5,6 +5,9 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Ahmet Otobüs Takip</title>
+
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
+
 <style>
 *{box-sizing:border-box}
 body{
@@ -42,10 +45,25 @@ input{
  border-radius:9px;margin-top:12px;line-height:1.6
 }
 .status{color:#35d58a;font-size:13px}
+#map{
+ height:430px;width:100%;
+ border-radius:12px;margin-top:12px;
+ z-index:1
+}
+.bus-icon{
+ background:#168b55;color:white;
+ border:2px solid white;border-radius:8px;
+ padding:5px;font-size:12px;font-weight:bold;
+ white-space:nowrap;text-align:center
+}
+.stop-icon{
+ font-size:27px;text-align:center
+}
+.leaflet-popup-content{color:#17212b}
 </style>
 </head>
-<body>
 
+<body>
 <h1>🚌 Ahmet Otobüs Takip</h1>
 
 <div class="panel">
@@ -57,6 +75,13 @@ input{
 <h3>📍 Aydos Aile Sağlığı Merkezi</h3>
 <div class="small" id="updated">Veriler bekleniyor...</div>
 <button class="action" onclick="loadData()">🔄 Şimdi Yenile</button>
+</div>
+
+<div class="panel">
+<h3>🗺️ Canlı Otobüs Haritası</h3>
+<div class="small">Otobüs işaretine dokunarak plaka ve yol tarifini görebilirsin.</div>
+<div id="map"></div>
+<div class="small" id="mapStatus">Harita hazırlanıyor...</div>
 </div>
 
 <div class="panel">
@@ -77,6 +102,9 @@ input{
 <div id="answer">Canlı veriler yükleniyor...</div>
 </div>
 
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<script src="https://unpkg.com/leaflet-polylinedecorator@1.6.0/dist/leaflet.polylineDecorator.js"></script>
+
 <script>
 const lines=["132A","132K","KM21","KM72","KM26","132SP"];
 
@@ -85,9 +113,43 @@ const urls={
  2:"https://iettapi.pcislocked.net/v1/stops/213522/arrivals"
 };
 
+const stopLat=40.91892;
+const stopLon=29.26037;
+
 let selected="Tümü";
 let data1=[];
 let data2=[];
+let map;
+let busLayers=[];
+
+function initMap(){
+ if(!window.L){
+  document.getElementById("mapStatus").textContent=
+   "Harita yüklenemedi. İnternet bağlantısını kontrol et.";
+  return;
+ }
+
+ map=L.map("map").setView([stopLat,stopLon],13);
+
+ L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png",{
+  maxZoom:19,
+  attribution:"© OpenStreetMap"
+ }).addTo(map);
+
+ const stopIcon=L.divIcon({
+  className:"",
+  html:'<div class="stop-icon">📍</div>',
+  iconSize:[30,30],
+  iconAnchor:[15,25]
+ });
+
+ L.marker([stopLat,stopLon],{icon:stopIcon})
+  .addTo(map)
+  .bindPopup("<b>Aydos Aile Sağlığı Merkezi</b><br>Otobüs durağı");
+
+ document.getElementById("mapStatus").textContent=
+  "Harita hazır. Otobüs konumları bekleniyor.";
+}
 
 function drawRoutes(){
  const area=document.getElementById("routes");
@@ -97,37 +159,43 @@ function drawRoutes(){
   const b=document.createElement("button");
   b.className="route"+(line===selected?" active":"");
   b.textContent=line;
+
   b.onclick=()=>{
    selected=line;
    drawRoutes();
    render();
+   renderMap();
   };
+
   area.appendChild(b);
  });
 }
 
 function busCard(bus){
- const map="https://www.google.com/maps?q="+bus.lat+","+bus.lon;
+ const mapUrl="https://www.google.com/maps/dir/?api=1&origin="
+  +bus.lat+","+bus.lon+"&destination="+stopLat+","+stopLon
+  +"&travelmode=driving";
 
  return `
  <div class="bus">
-  <b>${bus.route_code}</b>
-  <div class="eta">${bus.eta_minutes<=0?"Şimdi":bus.eta_minutes+" dakika"}</div>
-  <div>${bus.destination||""}</div>
-  <div class="small">
-   Plaka: ${bus.plate||"Bilgi yok"}<br>
-   Hız: ${bus.speed_kmh??"?"} km/sa<br>
-   Tahmini saat: ${bus.eta_raw||"Bilgi yok"}<br>
-   Son konum: ${bus.last_seen_ts||"Bilgi yok"}
-  </div>
-  <a href="${map}" target="_blank" style="color:#35d58a">
-   📍 Otobüsü haritada aç
-  </a>
+ <b>${bus.route_code}</b>
+ <div class="eta">${bus.eta_minutes<=0?"Şimdi":bus.eta_minutes+" dakika"}</div>
+ <div>${bus.destination||""}</div>
+ <div class="small">
+ Plaka: ${bus.plate||"Bilgi yok"}<br>
+ Hız: ${bus.speed_kmh??"?"} km/sa<br>
+ Tahmini saat: ${bus.eta_raw||"Bilgi yok"}<br>
+ Son konum: ${bus.last_seen_ts||"Bilgi yok"}
+ </div>
+ <a href="${mapUrl}" target="_blank" style="color:#35d58a">
+ 📍 Yol tarifini aç
+ </a>
  </div>`;
 }
 
 function renderDirection(data,id){
  const area=document.getElementById(id);
+
  const filtered=data.filter(b=>
   selected==="Tümü"||b.route_code===selected
  );
@@ -145,6 +213,83 @@ function renderDirection(data,id){
 function render(){
  renderDirection(data1,"direction1");
  renderDirection(data2,"direction2");
+}
+
+function renderMap(){
+ if(!map)return;
+
+ busLayers.forEach(layer=>map.removeLayer(layer));
+ busLayers=[];
+
+ const all=[
+  ...data1.map(b=>({...b,direction:"Kartal yönü"})),
+  ...data2.map(b=>({...b,direction:"Sultanbeyli yönü"}))
+ ];
+
+ const filtered=all.filter(b=>
+  selected==="Tümü"||b.route_code===selected
+ );
+
+ let count=0;
+
+ filtered.forEach(bus=>{
+  const lat=Number(bus.lat);
+  const lon=Number(bus.lon);
+
+  if(!Number.isFinite(lat)||!Number.isFinite(lon))return;
+
+  const busIcon=L.divIcon({
+   className:"",
+   html:'<div class="bus-icon">🚌 '+bus.route_code+'</div>',
+   iconSize:[75,28],
+   iconAnchor:[37,14]
+  });
+
+  const googleUrl=
+   "https://www.google.com/maps/dir/?api=1&origin="
+   +lat+","+lon+"&destination="+stopLat+","+stopLon
+   +"&travelmode=driving";
+
+  const marker=L.marker([lat,lon],{icon:busIcon})
+   .addTo(map)
+   .bindPopup(
+    "<b>"+bus.route_code+"</b><br>"+
+    "Plaka: "+(bus.plate||"Bilinmiyor")+"<br>"+
+    "Yön: "+bus.direction+"<br>"+
+    "Durağa tahmini: "+bus.eta_minutes+" dakika<br>"+
+    "Hız: "+(bus.speed_kmh??"?")+" km/sa<br>"+
+    '<a href="'+googleUrl+'" target="_blank">Google Haritalar yol tarifi</a>'
+   );
+
+  busLayers.push(marker);
+
+  const line=L.polyline(
+   [[lat,lon],[stopLat,stopLon]],
+   {color:"#35d58a",weight:3,dashArray:"7,8",opacity:0.8}
+  ).addTo(map);
+
+  busLayers.push(line);
+
+  if(L.polylineDecorator){
+   const arrow=L.polylineDecorator(line,{
+    patterns:[{
+     offset:"90%",
+     repeat:0,
+     symbol:L.Symbol.arrowHead({
+      pixelSize:10,
+      polygon:true,
+      pathOptions:{color:"#35d58a",fillOpacity:1}
+     })
+    }]
+   }).addTo(map);
+   busLayers.push(arrow);
+  }
+
+  count++;
+ });
+
+ document.getElementById("mapStatus").textContent=
+  count+" otobüs haritada gösteriliyor. Kesik çizgiler kuş uçuşu yönü gösterir.";
 }
 
 async function loadData(){
@@ -170,14 +315,14 @@ async function loadData(){
   data2=json[1];
 
   render();
+  renderMap();
 
   document.getElementById("updated").textContent=
    "Son güncelleme: "+new Date().toLocaleTimeString("tr-TR");
 
  }catch(error){
   document.getElementById("updated").textContent=
-   "Canlı veriye erişilemedi: "+error.message+
-   " (CORS veya bağlantı sorunu olabilir.)";
+   "Canlı veriye erişilemedi: "+error.message;
 
   document.getElementById("direction1").textContent=
    "Veri alınamadı. Bağlantıyı kontrol edin.";
@@ -189,7 +334,6 @@ async function loadData(){
 
 function ask(){
  const q=document.getElementById("question").value.toUpperCase();
-
  const line=lines.find(x=>q.includes(x))||
   (selected!=="Tümü"?selected:null);
 
@@ -249,6 +393,7 @@ function listen(){
  rec.start();
 }
 
+initMap();
 drawRoutes();
 loadData();
 setInterval(loadData,20000);
