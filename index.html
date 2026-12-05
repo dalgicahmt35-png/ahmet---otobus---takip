@@ -398,6 +398,11 @@ initMap();
 drawRoutes();
 loadData();
 setInterval(loadData,20000);
+ if ("serviceWorker" in navigator) {
+  navigator.serviceWorker.register("./sw.js")
+    .then(() => console.log("Uygulama hazır"))
+    .catch(error => console.log("SW hatası:", error));
+}
 </script>
 </body>
 </html>
