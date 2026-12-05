@@ -1,0 +1,14 @@
+
+{
+  "id": "/ahmet---otobus---takip/",
+  "name": "Ahmet Otobüs Takip",
+  "short_name": "Otobüs Takip",
+  "description": "İETT otobüslerinin canlı konumlarını, geliş sürelerini ve güzergâhlarını takip et.",
+  "lang": "tr",
+  "start_url": "/ahmet---otobus---takip/",
+  "scope": "/ahmet---otobus---takip/",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#101820",
+  "theme_color": "#168b55"
+}
