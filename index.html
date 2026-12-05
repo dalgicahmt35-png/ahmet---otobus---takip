@@ -3,206 +3,255 @@
 <html lang="tr">
 <head>
 <meta charset="UTF-8">
-<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Ahmet Otobüs Takip</title>
-
 <style>
-* {
-  box-sizing: border-box;
+*{box-sizing:border-box}
+body{
+ margin:0;padding:16px;background:#101820;
+ color:white;font-family:Arial,sans-serif
 }
-
-body {
-  margin: 0;
-  padding: 20px;
-  background: #101820;
-  color: white;
-  font-family: Arial, sans-serif;
+h1{text-align:center;color:#35d58a}
+.panel{
+ background:#1c2935;padding:16px;
+ border-radius:14px;margin:16px 0
 }
-
-h1 {
-  text-align: center;
-  color: #35d58a;
+.routes{
+ display:grid;grid-template-columns:repeat(3,1fr);
+ gap:8px
 }
-
-.panel {
-  background: #1c2935;
-  padding: 18px;
-  border-radius: 14px;
-  margin-top: 20px;
+.route,.action{
+ padding:13px 5px;border:0;border-radius:9px;
+ background:#263746;color:white;font-weight:bold;
+ font-size:15px
 }
-
-.routes {
-  display: grid;
-  grid-template-columns: repeat(3, 1fr);
-  gap: 10px;
+.route.active,.action{background:#168b55}
+.action{width:100%;margin-top:10px;padding:14px}
+.bus{
+ background:#263746;padding:13px;
+ border-radius:10px;margin-top:10px
 }
-
-.route {
-  padding: 15px 5px;
-  border: 2px solid #52616f;
-  border-radius: 10px;
-  background: #263746;
-  color: white;
-  font-size: 16px;
-  font-weight: bold;
+.eta{font-size:25px;color:#35d58a;font-weight:bold}
+.small{font-size:12px;color:#bdc9d2}
+input{
+ width:100%;padding:14px;border:0;
+ border-radius:8px;font-size:16px;margin-top:8px
 }
-
-.route.active {
-  background: #168b55;
-  border-color: #35d58a;
-  color: white;
+#answer{
+ background:#263746;padding:13px;
+ border-radius:9px;margin-top:12px;line-height:1.6
 }
-
-input {
-  width: 100%;
-  padding: 15px;
-  border-radius: 8px;
-  border: none;
-  font-size: 16px;
-  margin-top: 10px;
-}
-
-.action {
-  width: 100%;
-  padding: 14px;
-  margin-top: 10px;
-  border: none;
-  border-radius: 8px;
-  background: #168b55;
-  color: white;
-  font-size: 16px;
-}
-
-#answer {
-  margin-top: 15px;
-  padding: 15px;
-  background: #263746;
-  border-radius: 8px;
-  line-height: 1.5;
-}
+.status{color:#35d58a;font-size:13px}
 </style>
 </head>
-
 <body>
 
 <h1>🚌 Ahmet Otobüs Takip</h1>
 
 <div class="panel">
-  <h3>Otobüs Hattını Seç</h3>
-  <div id="routes" class="routes"></div>
+<h3>Hat Seçimi</h3>
+<div id="routes" class="routes"></div>
 </div>
 
 <div class="panel">
-  <h3>Otobüse Soru Sor</h3>
+<h3>📍 Aydos Aile Sağlığı Merkezi</h3>
+<div class="small" id="updated">Veriler bekleniyor...</div>
+<button class="action" onclick="loadData()">🔄 Şimdi Yenile</button>
+</div>
 
-  <input
-    id="question"
-    type="text"
-    placeholder="Örneğin: 132A kaç dakika?"
-  >
+<div class="panel">
+<h3>➡️ 213521 - Kartal yönü</h3>
+<div id="direction1">Veriler yükleniyor...</div>
+</div>
 
-  <button class="action" onclick="ask()">
-    Soruyu Gönder
-  </button>
+<div class="panel">
+<h3>⬅️ 213522 - Sultanbeyli yönü</h3>
+<div id="direction2">Veriler yükleniyor...</div>
+</div>
 
-  <button class="action" onclick="listen()">
-    🎤 Mikrofonla Konuş
-  </button>
-
-  <div id="answer">
-    Önce bir otobüs hattı seç.
-  </div>
+<div class="panel">
+<h3>🎤 Otobüse Soru Sor</h3>
+<input id="question" placeholder="Örnek: 132A kaç dakika?">
+<button class="action" onclick="ask()">Soruyu Gönder</button>
+<button class="action" onclick="listen()">🎤 Mikrofonla Konuş</button>
+<div id="answer">Canlı veriler yükleniyor...</div>
 </div>
 
 <script>
-const lines = ["132A", "132K", "KM21", "KM72", "KM26", "132SP"];
+const lines=["132A","132K","KM21","KM72","KM26","132SP"];
 
-let selected = "132A";
+const urls={
+ 1:"https://iettapi.pcislocked.net/v1/stops/213521/arrivals",
+ 2:"https://iettapi.pcislocked.net/v1/stops/213522/arrivals"
+};
 
-function drawRoutes() {
-  const area = document.getElementById("routes");
+let selected="Tümü";
+let data1=[];
+let data2=[];
 
-  area.innerHTML = "";
+function drawRoutes(){
+ const area=document.getElementById("routes");
+ area.innerHTML="";
 
-  lines.forEach(function(line) {
-    const button = document.createElement("button");
-
-    button.className =
-      line === selected ? "route active" : "route";
-
-    button.textContent = line;
-
-    button.addEventListener("click", function() {
-      selectLine(line);
-    });
-
-    area.appendChild(button);
-  });
-}
-
-function selectLine(line) {
-  selected = line;
-  drawRoutes();
-
-  document.getElementById("answer").innerText =
-    line + " hattını seçtin. Şimdi sorunu yazabilirsin.";
-}
-
-function ask() {
-  const question = document.getElementById("question").value;
-
-  if (!question.trim()) {
-    document.getElementById("answer").innerText =
-      "Lütfen önce bir soru yaz.";
-    return;
-  }
-
-  show(
-    "Seçilen hat: " + selected +
-    ". Sorun: " + question +
-    ". Canlı İETT bağlantısı henüz kurulmadı."
-  );
-}
-
-function listen() {
-  const Speech =
-    window.SpeechRecognition ||
-    window.webkitSpeechRecognition;
-
-  if (!Speech) {
-    show("Tarayıcın sesli konuşmayı desteklemiyor. Chrome ile dene.");
-    return;
-  }
-
-  const recognition = new Speech();
-  recognition.lang = "tr-TR";
-
-  recognition.onresult = function(event) {
-    document.getElementById("question").value =
-      event.results[0][0].transcript;
-
-    ask();
+ ["Tümü",...lines].forEach(line=>{
+  const b=document.createElement("button");
+  b.className="route"+(line===selected?" active":"");
+  b.textContent=line;
+  b.onclick=()=>{
+   selected=line;
+   drawRoutes();
+   render();
   };
-
-  recognition.onerror = function() {
-    show("Mikrofon kullanılamadı. Mikrofon iznini kontrol et.");
-  };
-
-  recognition.start();
+  area.appendChild(b);
+ });
 }
 
-function show(message) {
-  document.getElementById("answer").innerText = message;
+function busCard(bus){
+ const map="https://www.google.com/maps?q="+bus.lat+","+bus.lon;
 
-  if ("speechSynthesis" in window) {
-    const speech = new SpeechSynthesisUtterance(message);
-    speech.lang = "tr-TR";
-    window.speechSynthesis.speak(speech);
+ return `
+ <div class="bus">
+  <b>${bus.route_code}</b>
+  <div class="eta">${bus.eta_minutes<=0?"Şimdi":bus.eta_minutes+" dakika"}</div>
+  <div>${bus.destination||""}</div>
+  <div class="small">
+   Plaka: ${bus.plate||"Bilgi yok"}<br>
+   Hız: ${bus.speed_kmh??"?"} km/sa<br>
+   Tahmini saat: ${bus.eta_raw||"Bilgi yok"}<br>
+   Son konum: ${bus.last_seen_ts||"Bilgi yok"}
+  </div>
+  <a href="${map}" target="_blank" style="color:#35d58a">
+   📍 Otobüsü haritada aç
+  </a>
+ </div>`;
+}
+
+function renderDirection(data,id){
+ const area=document.getElementById(id);
+ const filtered=data.filter(b=>
+  selected==="Tümü"||b.route_code===selected
+ );
+
+ filtered.sort((a,b)=>a.eta_minutes-b.eta_minutes);
+
+ if(filtered.length===0){
+  area.innerHTML="Bu yönde şu anda seçilen hatta yaklaşan otobüs bulunamadı.";
+  return;
+ }
+
+ area.innerHTML=filtered.map(busCard).join("");
+}
+
+function render(){
+ renderDirection(data1,"direction1");
+ renderDirection(data2,"direction2");
+}
+
+async function loadData(){
+ document.getElementById("updated").textContent="Veriler alınıyor...";
+
+ try{
+  const results=await Promise.all([
+   fetch(urls[1],{cache:"no-store"}),
+   fetch(urls[2],{cache:"no-store"})
+  ]);
+
+  if(!results[0].ok||!results[1].ok){
+   throw new Error("Sunucu yanıt vermedi.");
   }
+
+  const json=await Promise.all(results.map(r=>r.json()));
+
+  if(!Array.isArray(json[0])||!Array.isArray(json[1])){
+   throw new Error("Beklenmeyen veri formatı.");
+  }
+
+  data1=json[0];
+  data2=json[1];
+
+  render();
+
+  document.getElementById("updated").textContent=
+   "Son güncelleme: "+new Date().toLocaleTimeString("tr-TR");
+
+ }catch(error){
+  document.getElementById("updated").textContent=
+   "Canlı veriye erişilemedi: "+error.message+
+   " (CORS veya bağlantı sorunu olabilir.)";
+
+  document.getElementById("direction1").textContent=
+   "Veri alınamadı. Bağlantıyı kontrol edin.";
+
+  document.getElementById("direction2").textContent=
+   "Veri alınamadı. Bağlantıyı kontrol edin.";
+ }
+}
+
+function ask(){
+ const q=document.getElementById("question").value.toUpperCase();
+
+ const line=lines.find(x=>q.includes(x))||
+  (selected!=="Tümü"?selected:null);
+
+ if(!line){
+  show("Lütfen hangi otobüs hattını sorduğunu belirt. Örneğin 132A.");
+  return;
+ }
+
+ let result="";
+
+ [
+  {name:"Kartal yönü",data:data1},
+  {name:"Sultanbeyli yönü",data:data2}
+ ].forEach(direction=>{
+  const buses=direction.data.filter(b=>b.route_code===line);
+
+  if(buses.length){
+   const bus=buses.sort((a,b)=>a.eta_minutes-b.eta_minutes)[0];
+   result+=direction.name+": "+bus.eta_minutes+" dakika. ";
+  }else{
+   result+=direction.name+": Şu anda yaklaşan araç görünmüyor. ";
+  }
+ });
+
+ show(line+" hattı için Aydos durağına geliş bilgisi. "+result);
+}
+
+function show(message){
+ document.getElementById("answer").textContent=message;
+
+ if("speechSynthesis" in window){
+  speechSynthesis.cancel();
+  const speech=new SpeechSynthesisUtterance(message);
+  speech.lang="tr-TR";
+  speechSynthesis.speak(speech);
+ }
+}
+
+function listen(){
+ const Speech=window.SpeechRecognition||window.webkitSpeechRecognition;
+
+ if(!Speech){
+  show("Sesli arama bu tarayıcıda desteklenmiyor.");
+  return;
+ }
+
+ const rec=new Speech();
+ rec.lang="tr-TR";
+
+ rec.onresult=e=>{
+  document.getElementById("question").value=
+   e.results[0][0].transcript;
+  ask();
+ };
+
+ rec.onerror=()=>show("Mikrofon iznini kontrol et.");
+ rec.start();
 }
 
 drawRoutes();
+loadData();
+setInterval(loadData,20000);
 </script>
-
 </body>
 </html>
