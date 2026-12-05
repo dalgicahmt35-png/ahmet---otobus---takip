@@ -1,0 +1,93 @@
+
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Ahmet Otobüs Takip</title>
+<style>
+body {
+  margin: 0;
+  background: #101827;
+  color: white;
+  font-family: Arial, sans-serif;
+  padding: 20px;
+}
+h1 { color: #45d483; }
+.card {
+  background: #202d40;
+  padding: 16px;
+  border-radius: 14px;
+  margin: 12px 0;
+}
+button {
+  background: #27ae60;
+  color: white;
+  border: 0;
+  padding: 13px;
+  border-radius: 10px;
+  font-size: 16px;
+}
+input {
+  width: 95%;
+  padding: 13px;
+  border-radius: 9px;
+  margin: 10px 0;
+}
+.bus {
+  display: inline-block;
+  background: #34465d;
+  padding: 12px;
+  margin: 5px;
+  border-radius: 8px;
+}
+</style>
+</head>
+<body>
+<h1>🚌 Ahmet Otobüs Takip</h1>
+<p>Kişisel ulaşım asistanın</p>
+
+<div class="card">
+<h3>Hatlarım</h3>
+<div id="lines"></div>
+</div>
+
+<div class="card">
+<h3>🤖 Otobüs Asistanı</h3>
+<p>Otobüsün nerede olduğunu sorabilirsin.</p>
+<input id="question" placeholder="Örn: 132A kaç dakika?">
+<button onclick="ask()">Sor</button>
+<button onclick="speak()" style="background:#2878c7">🎤 Konuş</button>
+<p id="answer">Sorunu bekliyorum.</p>
+</div>
+
+<script>
+const lines = ["132A","132K","KM21","KM72","KM26","132SP"];
+
+document.getElementById("lines").innerHTML =
+lines.map(x => `<span class="bus">${x}</span>`).join("");
+
+function ask() {
+ const q = document.getElementById("question").value;
+ document.getElementById("answer").innerText =
+ "Sorun alındı: " + q +
+ ". Gerçek zamanlı İETT bağlantısı henüz kurulmadı.";
+}
+
+function speak() {
+ if (!("webkitSpeechRecognition" in window)) {
+  alert("Ses tanıma bu tarayıcıda desteklenmiyor.");
+  return;
+ }
+ const r = new webkitSpeechRecognition();
+ r.lang = "tr-TR";
+ r.onresult = e => {
+  document.getElementById("question").value =
+  e.results[0][0].transcript;
+  ask();
+ };
+ r.start();
+}
+</script>
+</body>
+</html>
