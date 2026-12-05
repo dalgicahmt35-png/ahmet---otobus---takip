@@ -1,172 +1,208 @@
+
 <!DOCTYPE html>
 <html lang="tr">
 <head>
 <meta charset="UTF-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>Ahmet Otobüs Takip</title>
+
 <style>
-*{box-sizing:border-box}
-body{
- margin:0;background:#101827;color:white;
- font-family:Arial,sans-serif;padding:18px;
+* {
+  box-sizing: border-box;
 }
-header{padding:12px 0 20px}
-h1{color:#43dc8b;margin-bottom:5px}
-.sub{color:#aab8ca;font-size:14px}
-.card{
- background:#202e42;border-radius:16px;
- padding:17px;margin:14px 0;
+
+body {
+  margin: 0;
+  padding: 20px;
+  background: #101820;
+  color: white;
+  font-family: Arial, sans-serif;
 }
-h3{margin-top:0}
-.routes{
- display:grid;grid-template-columns:repeat(3,1fr);gap:9px
+
+h1 {
+  text-align: center;
+  color: #35d58a;
 }
-.route{
- background:#34465e;color:white;border:1px solid #52647c;
- border-radius:10px;padding:15px 5px;font-size:16px;
- font-weight:bold;
+
+.panel {
+  background: #1c2935;
+  padding: 18px;
+  border-radius: 14px;
+  margin-top: 20px;
 }
-.route.active{background:#168b55;border-color:#43dc8b}
-input{
- width:100%;padding:15px;border:0;border-radius:10px;
- margin:10px 0;background:#f2f5f8;font-size:15px;
+
+.routes {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 10px;
 }
-button{cursor:pointer}
-.action{
- border:0;border-radius:10px;padding:13px 17px;
- background:#20a665;color:white;font-size:15px;
+
+.route {
+  padding: 15px 5px;
+  border: 2px solid #52616f;
+  border-radius: 10px;
+  background: #263746;
+  color: white;
+  font-size: 16px;
+  font-weight: bold;
 }
-.secondary{background:#2868b5}
-#answer{
- background:#152337;border-radius:12px;padding:14px;
- line-height:1.6;min-height:65px;
+
+.route.active {
+  background: #168b55;
+  border-color: #35d58a;
+  color: white;
 }
-.status{font-size:12px;color:#ffc66b;margin-top:10px}
-.small{font-size:12px;color:#aab8ca;line-height:1.5}
-footer{text-align:center;color:#8998aa;font-size:12px;padding:15px}
+
+input {
+  width: 100%;
+  padding: 15px;
+  border-radius: 8px;
+  border: none;
+  font-size: 16px;
+  margin-top: 10px;
+}
+
+.action {
+  width: 100%;
+  padding: 14px;
+  margin-top: 10px;
+  border: none;
+  border-radius: 8px;
+  background: #168b55;
+  color: white;
+  font-size: 16px;
+}
+
+#answer {
+  margin-top: 15px;
+  padding: 15px;
+  background: #263746;
+  border-radius: 8px;
+  line-height: 1.5;
+}
 </style>
 </head>
+
 <body>
 
-<header>
 <h1>🚌 Ahmet Otobüs Takip</h1>
-<div class="sub">Kişisel ulaşım asistanın</div>
-</header>
 
-<div class="card">
-<h3>Hatlarım</h3>
-<div class="routes" id="routes"></div>
-<p class="small">İstediğin hattı seçerek soru sorabilirsin.</p>
+<div class="panel">
+  <h3>Otobüs Hattını Seç</h3>
+  <div id="routes" class="routes"></div>
 </div>
 
-<div class="card">
-<h3>📍 Takip durağım</h3>
-<strong>Aydos Aile Sağlığı Merkezi</strong>
-<p class="small">Hedef durağını daha sonra değiştirebilirsin.</p>
+<div class="panel">
+  <h3>Otobüse Soru Sor</h3>
+
+  <input
+    id="question"
+    type="text"
+    placeholder="Örneğin: 132A kaç dakika?"
+  >
+
+  <button class="action" onclick="ask()">
+    Soruyu Gönder
+  </button>
+
+  <button class="action" onclick="listen()">
+    🎤 Mikrofonla Konuş
+  </button>
+
+  <div id="answer">
+    Önce bir otobüs hattı seç.
+  </div>
 </div>
-
-<div class="card">
-<h3>🤖 Ulaşım Asistanı</h3>
-<p class="small">Otobüsün nerede olduğunu sorabilirsin.</p>
-
-<input id="question" placeholder="Örn: Kartal yönüne kaç dakika?">
-
-<div style="display:flex;gap:8px;flex-wrap:wrap">
-<button class="action" onclick="ask()">Sor</button>
-<button class="action secondary" onclick="listen()">🎤 Konuş</button>
-<button class="action secondary" onclick="stopVoice()">🔇 Sesi durdur</button>
-</div>
-
-<h4>Asistanın cevabı</h4>
-<div id="answer">Merhaba Ahmet! Hangi otobüsü takip etmek istiyorsun?</div>
-<div id="status" class="status">Canlı İETT bağlantısı henüz kurulmadı.</div>
-</div>
-
-<div class="card">
-<h3>🗺️ Otobüs haritası</h3>
-<p class="small">Gerçek otobüs konumları veri bağlantısı tamamlandığında burada gösterilecek.</p>
-<div style="background:#152337;border-radius:12px;padding:30px 10px;text-align:center">
-📍
-<p>Canlı harita hazırlanıyor</p>
-</div>
-</div>
-
-<footer>Ahmet Otobüs Takip · İlk geliştirme sürümü</footer>
 
 <script>
-const lines=["132A","132K","KM21","KM72","KM26","132SP"];
-let selected="132A";
+const lines = ["132A", "132K", "KM21", "KM72", "KM26", "132SP"];
 
-function drawRoutes(){
- document.getElementById("routes").innerHTML=
- lines.map(line=>
- `<button class="route ${line===selected?"active":""}"
- onclick="selectLine('${line}')">${line}</button>`
- ).join("");
+let selected = "132A";
+
+function drawRoutes() {
+  const area = document.getElementById("routes");
+
+  area.innerHTML = "";
+
+  lines.forEach(function(line) {
+    const button = document.createElement("button");
+
+    button.className =
+      line === selected ? "route active" : "route";
+
+    button.textContent = line;
+
+    button.addEventListener("click", function() {
+      selectLine(line);
+    });
+
+    area.appendChild(button);
+  });
 }
 
-function selectLine(line){
- selected=line;
- drawRoutes();
- document.getElementById("answer").innerText=
- line+" seçildi. Bu hat hakkında sorunu yazabilir veya konuşabilirsin.";
+function selectLine(line) {
+  selected = line;
+  drawRoutes();
+
+  document.getElementById("answer").innerText =
+    line + " hattını seçtin. Şimdi sorunu yazabilirsin.";
 }
 
-function ask(){
- const q=document.getElementById("question").value.trim();
- if(!q){
-  show("Lütfen bir soru yaz veya mikrofonla konuş.");
-  return;
- }
- show(selected+" hattı için sorun alındı: "+q+
- ". Gerçek araç konumu ve varış süresi için İETT veri bağlantısının kurulması gerekiyor.");
-}
+function ask() {
+  const question = document.getElementById("question").value;
 
-function show(message){
- document.getElementById("answer").innerText=message;
- if("speechSynthesis" in window){
-  speechSynthesis.cancel();
-  const speech=new SpeechSynthesisUtterance(message);
-  speech.lang="tr-TR";
-  speechSynthesis.speak(speech);
- }
-}
-
-function listen(){
- const Recognition=window.SpeechRecognition||window.webkitSpeechRecognition;
- if(!Recognition){
-  show("Bu tarayıcı ses tanımayı desteklemiyor. Chrome üzerinden tekrar deneyebilirsin.");
-  return;
- }
- const recognition=new Recognition();
- recognition.lang="tr-TR";
- recognition.continuous=false;
- recognition.interimResults=false;
-
- document.getElementById("status").innerText="Dinliyorum... Konuşabilirsin.";
-
- recognition.onresult=function(event){
-  const text=event.results[0][0].transcript;
-  document.getElementById("question").value=text;
-  document.getElementById("status").innerText="Sorun alındı.";
-  ask();
- };
- recognition.onerror=function(){
-  document.getElementById("status").innerText="Mikrofon kullanılamadı. Mikrofon iznini kontrol et.";
- };
- recognition.onend=function(){
-  if(document.getElementById("status").innerText==="Dinliyorum... Konuşabilirsin."){
-   document.getElementById("status").innerText="Dinleme sona erdi.";
+  if (!question.trim()) {
+    document.getElementById("answer").innerText =
+      "Lütfen önce bir soru yaz.";
+    return;
   }
- };
- recognition.start();
+
+  show(
+    "Seçilen hat: " + selected +
+    ". Sorun: " + question +
+    ". Canlı İETT bağlantısı henüz kurulmadı."
+  );
 }
 
-function stopVoice(){
- if("speechSynthesis" in window) speechSynthesis.cancel();
+function listen() {
+  const Speech =
+    window.SpeechRecognition ||
+    window.webkitSpeechRecognition;
+
+  if (!Speech) {
+    show("Tarayıcın sesli konuşmayı desteklemiyor. Chrome ile dene.");
+    return;
+  }
+
+  const recognition = new Speech();
+  recognition.lang = "tr-TR";
+
+  recognition.onresult = function(event) {
+    document.getElementById("question").value =
+      event.results[0][0].transcript;
+
+    ask();
+  };
+
+  recognition.onerror = function() {
+    show("Mikrofon kullanılamadı. Mikrofon iznini kontrol et.");
+  };
+
+  recognition.start();
+}
+
+function show(message) {
+  document.getElementById("answer").innerText = message;
+
+  if ("speechSynthesis" in window) {
+    const speech = new SpeechSynthesisUtterance(message);
+    speech.lang = "tr-TR";
+    window.speechSynthesis.speak(speech);
+  }
 }
 
 drawRoutes();
 </script>
+
 </body>
 </html>
