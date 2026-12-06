@@ -551,6 +551,13 @@ async function updateTracking(){
   }
   const eta=Number.isFinite(tracking.eta)?tracking.eta:null;
   const leaveIn=eta===null?null:eta-walkMinutes;
+  const paceAdvice=eta===null
+   ?"Otobüsün varış süresi net değil; canlı bilgiyi takip et."
+   :eta-walkMinutes>=3
+    ?"Yetişiyorsun. Yaklaşık "+(eta-walkMinutes)+" dakika payın var; normal tempoda ilerle."
+    :eta-walkMinutes>=0
+     ?"Tam sınırdasın. Vakit kaybetmeden tempolu yürü; güvenliğine dikkat et."
+     :"Normal yürüyüşle yetişmen zor görünüyor. Güvenli şekilde hızlan; trafiğe dikkat et, yola kontrolsüz çıkma.";
   const stopName=bus?(bus.current_stop_name||bus.current_stop||bus.last_stop_name||bus.stop_name||bus.nearest_stop_name||progress?.name):progress?.name;
   const stopCount=(progress&&progress.distance<2500&&Number.isInteger(progress.remainingStops))?progress.remainingStops:null;
   let message="Takip edilen: "+tracking.route+" · "+tracking.direction+"\n";
@@ -561,10 +568,11 @@ async function updateTracking(){
   if(stopName)message+="Otobüsün son bilinen durağı: "+stopName+".\n";
   if(stopCount!==null)message+="Otobüsün Aydos'a kalan durak sayısı: "+stopCount+".\n";
   if(leaveIn!==null){
-   if(leaveIn>15)message+="Durağa gitmek için yaklaşık "+leaveIn+" dakika sonra çıkabilirsin.";
-   else if(leaveIn>5){message+="Hazırlan. Otobüse yetişmek için yaklaşık "+leaveIn+" dakikan var.";announceOnce("prepare","Ahmet, hazırlanmaya başla. Otobüse yetişmek için yaklaşık "+leaveIn+" dakikan var.");}
-   else if(leaveIn>0){message+="Hemen yola çık. Otobüse yetişmek için yaklaşık "+leaveIn+" dakikan kaldı.";announceOnce("urgent","Ahmet, hemen yola çık. Otobüse yetişmek için yaklaşık "+leaveIn+" dakikan kaldı.");}
-   else{message+="Şimdi yola çıkman gerekiyor; otobüs beklenenden erken gelebilir.";announceOnce("go","Ahmet, hemen durağa doğru yola çık. Otobüs yaklaşıyor.");}
+   message+=paceAdvice;
+   if(leaveIn>15)message+=" Durağa gitmek için yaklaşık "+leaveIn+" dakika sonra çıkabilirsin.";
+   else if(leaveIn>5)message+=" Hazırlanmaya başla; otobüse yetişmek için yaklaşık "+leaveIn+" dakikan var.";
+   else if(leaveIn>0)message+=" Hemen yola çık; yaklaşık "+leaveIn+" dakikan kaldı.";
+   else message+=" Hemen durağa doğru yola çık.";
    if(eta<=0){message+="\nOtobüs durağa ulaşmış veya geçmiş olabilir. Canlı veri tek başına geçtiğini kesin doğrulamaz.";announceOnce("passed","Ahmet, otobüs durağa ulaşmış veya geçmiş olabilir. Lütfen haritayı ve durağı kontrol et.");}
   }
   // Speak once per newly detected stop. If stop-name data is unavailable, speak only when ETA changes by at least 2 minutes.
@@ -576,7 +584,7 @@ async function updateTracking(){
    if(stopName)spokenParts.push("Otobüs "+stopName+" durağında.");
    if(stopCount!==null)spokenParts.push("Aydos'a "+stopCount+" durak kaldı.");
    spokenParts.push("Tahmini "+(eta===null?"varış süresi bilinmiyor":eta+" dakika kaldı")+".");
-   spokenParts.push(leaveIn!==null&&leaveIn>0?"Yürüme sürene göre "+leaveIn+" dakika içinde yola çıkmalısın.":"Yola çıkma zamanın geldi; hemen hareket et.");
+   spokenParts.push(paceAdvice);
    speakAlert("Ahmet. "+spokenParts.join(" "));
    if(stopKey)lastAnnouncedStopKey=stopKey;
    if(eta!==null)lastAnnouncedProgressEta=eta;
