@@ -60,6 +60,10 @@ input{
  font-size:27px;text-align:center
 }
 .leaflet-popup-content{color:#17212b}
+.follow-panel{border:1px solid #35d58a}
+.follow-btn{background:#168b55;color:#fff;border:0;border-radius:8px;padding:12px;width:100%;margin-top:10px;font-weight:bold}
+.stop-track{font-size:14px;line-height:1.6}
+.stop-track strong{color:#35d58a}
 </style>
  <link rel="manifest" href="manifest.json">
 </head>
@@ -93,6 +97,13 @@ input{
 <div class="panel">
 <h3>⬅️ 213522 - Sultanbeyli yönü</h3>
 <div id="direction2">Veriler yükleniyor...</div>
+</div>
+
+<div class="panel follow-panel">
+<h3>🔔 Otobüsümü Takip Et</h3>
+<div class="small">Bir otobüs kartındaki “Bu otobüsü takip et” düğmesine bas. Telefon konumuna göre Aydos durağına yürüme süren hesaplanır.</div>
+<div id="trackingStatus" class="stop-track">Henüz takip edilen otobüs yok.</div>
+<button class="action" id="stopTrackingBtn" onclick="stopTracking()" style="display:none;background:#9b3434">Takibi Durdur</button>
 </div>
 
 <div class="panel">
@@ -136,6 +147,13 @@ let data1=[];
 let data2=[];
 let map;
 let busLayers=[];
+let tracking=null;
+let userPosition=null;
+let locationWatchId=null;
+let announcedAlerts=new Set();
+let lastTrackedEta=null;
+let trackingBusSeen=false;
+let locationErrorText="";
 
 function initMap(){
  if(!window.L){
@@ -227,7 +245,7 @@ async function nearestRouteStop(bus){
  }
  return best&&best.distance<2500?best:null;
 }
-function busCard(bus){
+function busCard(bus,direction){
  const mapUrl="https://www.google.com/maps/dir/?api=1&origin="
   +bus.lat+","+bus.lon+"&destination="+stopLat+","+stopLon
   +"&travelmode=driving";
@@ -244,13 +262,14 @@ function busCard(bus){
  Tahmini saat: ${bus.eta_raw||"Bilgi yok"}<br>
  Son konum: ${bus.last_seen_ts||"Bilgi yok"}
  </div>
+ <button class="follow-btn" onclick="startTracking('${bus.route_code}','${direction}',${Number(bus.eta_minutes)},${Number(bus.lat)||0},${Number(bus.lon)||0})">🔔 Bu otobüsü takip et</button>
  <a href="${mapUrl}" target="_blank" style="color:#35d58a">
  📍 Yol tarifini aç
  </a>
  </div>`;
 }
 
-function renderDirection(data,id){
+function renderDirection(data,id,direction){
  const area=document.getElementById(id);
 
  const filtered=data.filter(b=>
@@ -264,12 +283,12 @@ function renderDirection(data,id){
   return;
  }
 
- area.innerHTML=filtered.map(busCard).join("");
+ area.innerHTML=filtered.map(bus=>busCard(bus,direction)).join("");
 }
 
 function render(){
- renderDirection(data1,"direction1");
- renderDirection(data2,"direction2");
+ renderDirection(data1,"direction1","Kartal yönü");
+ renderDirection(data2,"direction2","Sultanbeyli yönü");
 }
 
 function renderMap(){
@@ -380,6 +399,7 @@ async function loadData(){
 
   render();
   renderMap();
+  updateTracking();
 
   document.getElementById("updated").textContent=
    "Son güncelleme: "+new Date().toLocaleTimeString("tr-TR");
@@ -394,6 +414,108 @@ async function loadData(){
   document.getElementById("direction2").textContent=
    "Veri alınamadı. Bağlantıyı kontrol edin.";
  }
+}
+
+
+function distanceMeters(lat1,lon1,lat2,lon2){
+ const rad=x=>x*Math.PI/180;
+ const dLat=rad(lat2-lat1),dLon=rad(lon2-lon1);
+ const a=Math.sin(dLat/2)**2+Math.cos(rad(lat1))*Math.cos(rad(lat2))*Math.sin(dLon/2)**2;
+ return 6371000*2*Math.atan2(Math.sqrt(a),Math.sqrt(1-a));
+}
+function speakAlert(message){
+ const box=document.getElementById("trackingStatus");
+ box.dataset.lastMessage=message;
+ if("speechSynthesis" in window){
+  speechSynthesis.cancel();
+  const utterance=new SpeechSynthesisUtterance(message);
+  utterance.lang="tr-TR";
+  speechSynthesis.speak(utterance);
+ }
+}
+function startTracking(route,direction,eta,lat,lon){
+ if(!navigator.geolocation){
+  document.getElementById("trackingStatus").textContent="Bu telefonda konum hizmeti desteklenmiyor.";
+  return;
+ }
+ tracking={route,direction,eta:Number(eta),lat:Number(lat),lon:Number(lon)};
+ announcedAlerts=new Set();
+ lastTrackedEta=Number(eta);
+ trackingBusSeen=true;
+ document.getElementById("stopTrackingBtn").style.display="block";
+ document.getElementById("trackingStatus").textContent="Konum izni bekleniyor…";
+ if(locationWatchId!==null)navigator.geolocation.clearWatch(locationWatchId);
+ locationWatchId=navigator.geolocation.watchPosition(pos=>{
+  userPosition={lat:pos.coords.latitude,lon:pos.coords.longitude};
+  locationErrorText="";
+  updateTracking();
+ },err=>{
+  locationErrorText=err.code===1?"Konum izni verilmedi. Tarayıcı konum iznini aç.":"Konum alınamadı. GPS ve interneti kontrol et.";
+  document.getElementById("trackingStatus").textContent=locationErrorText;
+ },{enableHighAccuracy:true,maximumAge:15000,timeout:20000});
+ speakAlert(route+" otobüsü takibe alındı. Durağa yetişme süren hesaplanıyor.");
+}
+function stopTracking(){
+ tracking=null; userPosition=null; trackingBusSeen=false; lastTrackedEta=null;
+ announcedAlerts.clear();
+ if(locationWatchId!==null){navigator.geolocation.clearWatch(locationWatchId);locationWatchId=null;}
+ document.getElementById("trackingStatus").textContent="Otobüs takibi durduruldu.";
+ document.getElementById("stopTrackingBtn").style.display="none";
+}
+function announceOnce(key,message){
+ if(announcedAlerts.has(key))return;
+ announcedAlerts.add(key);
+ speakAlert(message);
+}
+function updateTracking(){
+ if(!tracking)return;
+ const all=[...data1.map(b=>({...b,direction:"Kartal yönü"})),...data2.map(b=>({...b,direction:"Sultanbeyli yönü"}))];
+ const candidates=all.filter(b=>b.route_code===tracking.route&&b.direction===tracking.direction);
+ const bus=candidates.sort((a,b)=>Number(a.eta_minutes)-Number(b.eta_minutes))[0];
+ if(bus){
+  trackingBusSeen=true;
+  tracking.eta=Number(bus.eta_minutes);
+  tracking.lat=Number(bus.lat)||tracking.lat;
+  tracking.lon=Number(bus.lon)||tracking.lon;
+  lastTrackedEta=tracking.eta;
+ }else if(trackingBusSeen&&lastTrackedEta!==null){
+  document.getElementById("trackingStatus").textContent="Seçtiğin otobüs canlı listeden kayboldu. Geçtiği kesin değil; veriyi kontrol et.";
+  announceOnce("missing","Seçtiğin otobüs canlı listeden kayboldu. Otobüs durağı geçmiş olabilir; lütfen kontrol et.");
+  return;
+ }
+ if(!userPosition){
+  document.getElementById("trackingStatus").textContent=locationErrorText||"Telefon konumu alınıyor…";
+  return;
+ }
+ const meters=distanceMeters(userPosition.lat,userPosition.lon,stopLat,stopLon);
+ // Walking estimate includes a modest allowance for street layout; it is approximate, not a routed navigation result.
+ const walkMinutes=Math.max(1,Math.ceil((meters*1.3/1000)/4.5*60));
+ const eta=Number.isFinite(tracking.eta)?tracking.eta:null;
+ const leaveIn=eta===null?null:eta-walkMinutes;
+ let message="Takip edilen: "+tracking.route+" · "+tracking.direction+"\n";
+ message+="Aydos durağına yaklaşık "+(meters>=1000?(meters/1000).toFixed(1)+" km":Math.round(meters)+" metre")+" var.\n";
+ message+="Tahmini yürüme süren: "+walkMinutes+" dakika.\n";
+ message+="Otobüsün durağa tahmini: "+(eta===null?"bilinmiyor":eta+" dakika")+".\n";
+ if(leaveIn!==null){
+  if(leaveIn>15){
+   message+="Durağa gitmek için yaklaşık "+leaveIn+" dakika sonra çıkabilirsin.";
+  }else if(leaveIn>5){
+   message+="Hazırlan. Durağa gitmek için yaklaşık "+leaveIn+" dakikan kaldı.";
+   announceOnce("15","Ahmet, otobüse yetişmek için hazırlanmaya başla. Durağa gitmek için yaklaşık 15 dakikan kaldı.");
+  }else if(leaveIn>0){
+   message+="Hemen yola çık. Durağa yetişmek için yaklaşık "+leaveIn+" dakikan kaldı.";
+   announceOnce("5","Ahmet, hemen yola çık. Otobüse yetişmek için yaklaşık 5 dakikan kaldı.");
+  }else{
+   message+="Şimdi yola çıkman gerekiyor; otobüs beklenenden erken gelebilir.";
+   announceOnce("go","Ahmet, hemen durağa doğru yola çık. Otobüs yaklaşıyor.");
+  }
+  if(eta<=0){
+   message+="\nOtobüs durağa ulaşmış veya geçmiş olabilir.";
+   announceOnce("passed","Ahmet, otobüs durağa ulaşmış veya geçmiş olabilir. Durağı kontrol et.");
+  }
+ }
+ message+="\n\nNot: Yürüme süresi yaklaşık hesaplanır; trafik, yokuş ve canlı otobüs verisi değişebilir.";
+ document.getElementById("trackingStatus").textContent=message;
 }
 
 async function ask(){
