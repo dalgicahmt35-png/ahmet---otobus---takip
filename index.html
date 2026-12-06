@@ -68,7 +68,7 @@ input{
 <h1>🚌 Ahmet Otobüs Takip</h1>
 
 <div class="panel">
-<h3>Hat Seçimi</h3>
+<h3>Hat Seçimi · Aydos durağından geçen 10 hat</h3>
 <div id="routes" class="routes"></div>
 </div>
 
@@ -80,7 +80,7 @@ input{
 
 <div class="panel">
 <h3>🗺️ Canlı Otobüs Haritası</h3>
-<div class="small">Otobüs işaretine dokunarak plaka ve yol tarifini görebilirsin.</div>
+<div class="small">Aydos Aile Sağlığı Merkezi durağından geçen 10 resmî İETT hattı. Otobüs işaretine dokunarak araç bilgilerini görebilirsin.</div>
 <div id="map"></div>
 <div class="small" id="mapStatus">Harita hazırlanıyor...</div>
 </div>
@@ -107,7 +107,19 @@ input{
 <script src="https://unpkg.com/leaflet-polylinedecorator@1.6.0/dist/leaflet.polylineDecorator.js"></script>
 
 <script>
-const lines=["132A","132K","KM21","KM72","KM26","132SP"];
+const lines=["132A","132K","132SP","134CK","KM14","KM15","KM21","KM26","KM37","KM72"];
+const routeNames={
+ "132A":"Çamlık Mahallesi – Kartal",
+ "132K":"Yenişehir – Kartal",
+ "132SP":"Sultanbeyli Peronlar – Pendik",
+ "134CK":"Şeyhli Mezarlık/Cezaevi – Kartal",
+ "KM14":"Ahmet Yesevi – Tavşantepe Metro/Yenişehir",
+ "KM15":"Yenişehir – Pendik Metro",
+ "KM21":"Hilal Konutları – Kartal Metro/Cevizli",
+ "KM26":"Çamlık Mahallesi – Pendik Metro/YHT",
+ "KM37":"Hilal Konutları – Pendik Metro/YHT",
+ "KM72":"Pendik – Sultanbeyli Devlet Hastanesi"
+};
 
 const urls={
  1:"https://iettapi.pcislocked.net/v1/stops/213521/arrivals",
@@ -181,7 +193,8 @@ function busCard(bus){
  <div class="bus">
  <b>${bus.route_code}</b>
  <div class="eta">${bus.eta_minutes<=0?"Şimdi":bus.eta_minutes+" dakika"}</div>
- <div>${bus.destination||""}</div>
+ <div>${bus.destination||routeNames[bus.route_code]||""}</div>
+ <div class="small">Bulunduğu durak: ${bus.current_stop_name||bus.current_stop||bus.last_stop_name||bus.stop_name||bus.nearest_stop_name||"Canlı durak adı verisi sağlanmıyor"}</div>
  <div class="small">
  Plaka: ${bus.plate||"Bilgi yok"}<br>
  Hız: ${bus.speed_kmh??"?"} km/sa<br>
@@ -259,6 +272,7 @@ function renderMap(){
     "Yön: "+bus.direction+"<br>"+
     "Durağa tahmini: "+bus.eta_minutes+" dakika<br>"+
     "Hız: "+(bus.speed_kmh??"?")+" km/sa<br>"+
+    "Bulunduğu durak: "+(bus.current_stop_name||bus.current_stop||bus.last_stop_name||bus.stop_name||bus.nearest_stop_name||"Veri yok")+"<br>"+
     '<a href="'+googleUrl+'" target="_blank">Google Haritalar yol tarifi</a>'
    );
 
@@ -353,13 +367,17 @@ function ask(){
 
   if(buses.length){
    const bus=buses.sort((a,b)=>a.eta_minutes-b.eta_minutes)[0];
-   result+=direction.name+": "+bus.eta_minutes+" dakika. ";
+   const stopName=bus.current_stop_name||bus.current_stop||bus.last_stop_name||bus.stop_name||bus.nearest_stop_name;
+   result+=direction.name+": "+(bus.eta_minutes<=0?"Otobüs şimdi geliyor":bus.eta_minutes+" dakika sonra")+". ";
+   result+="Gittiği yön: "+(bus.destination||routeNames[bus.route_code]||"Yön bilgisi yok")+". ";
+   result+="Plaka: "+(bus.plate||"bilgi yok")+". ";
+   result+="Şu an bulunduğu durak: "+(stopName||"Canlı veri kaynağı durak adını paylaşmıyor")+". ";
   }else{
    result+=direction.name+": Şu anda yaklaşan araç görünmüyor. ";
   }
  });
 
- show(line+" hattı için Aydos durağına geliş bilgisi. "+result);
+ show(line+" hattı. "+(routeNames[line]||"")+" . Aydos Aile Sağlığı Merkezi durağına geliş bilgisi: "+result);
 }
 
 function show(message){
