@@ -101,8 +101,9 @@ input{
 
 <div class="panel follow-panel">
 <h3>🔔 Otobüsümü Takip Et</h3>
-<div class="small">Bir otobüs kartındaki “Bu otobüsü takip et” düğmesine bas. Telefon konumuna göre Aydos durağına yürüme süren hesaplanır.</div>
-<div id="trackingStatus" class="stop-track">Henüz takip edilen otobüs yok.</div>
+<div class="small">Önce yukarıdan 132A gibi bir hat seç. Ardından aşağıdaki düğmeye bas. Otobüsün ve senin durağa uzaklığın karşılaştırılır.</div>
+<button class="follow-btn" id="startSelectedTrackingBtn" onclick="startSelectedTracking()">📍 Seçili Otobüsü Takip Et</button>
+<div id="trackingStatus" class="stop-track">Önce bir hat seç, sonra “Seçili Otobüsü Takip Et” düğmesine bas.</div>
 <button class="action" id="stopTrackingBtn" onclick="stopTracking()" style="display:none;background:#9b3434">Takibi Bırak</button>
 </div>
 
@@ -154,6 +155,7 @@ let announcedAlerts=new Set();
 let lastTrackedEta=null;
 let trackingBusSeen=false;
 let locationErrorText="";
+let trackedUserMarker=null,trackedBusMarker=null,trackedWalkLine=null,trackedBusLine=null;
 
 function initMap(){
  if(!window.L){
@@ -198,6 +200,7 @@ function drawRoutes(){
    drawRoutes();
    render();
    renderMap();
+   updateTrackingButton();
   };
 
   area.appendChild(b);
@@ -289,6 +292,22 @@ function renderDirection(data,id,direction){
 function render(){
  renderDirection(data1,"direction1","Kartal yönü");
  renderDirection(data2,"direction2","Sultanbeyli yönü");
+ updateTrackingButton();
+}
+function updateTrackingButton(){
+ const button=document.getElementById("startSelectedTrackingBtn");
+ if(!button)return;
+ button.disabled=(selected==="Tümü");
+ button.style.opacity=selected==="Tümü"?"0.55":"1";
+ button.textContent=selected==="Tümü"?"Önce bir hat seç":"📍 "+selected+" Otobüsünü Takip Et";
+}
+function startSelectedTracking(){
+ if(selected==="Tümü"){document.getElementById("trackingStatus").textContent="Önce hat listesinden 132A gibi bir hat seç.";return;}
+ const all=[...data1.map(b=>({...b,direction:"Kartal yönü"})),...data2.map(b=>({...b,direction:"Sultanbeyli yönü"}))].filter(b=>b.route_code===selected&&Number.isFinite(Number(b.eta_minutes)));
+ if(!all.length){document.getElementById("trackingStatus").textContent=selected+" hattı için şu anda canlı otobüs/varış verisi alınamıyor. Veriler yenilendiğinde tekrar dene.";return;}
+ all.sort((a,b)=>Number(a.eta_minutes)-Number(b.eta_minutes));
+ const bus=all[0];
+ startTracking(bus.route_code,bus.direction,Number(bus.eta_minutes),Number(bus.lat),Number(bus.lon));
 }
 
 function renderMap(){
@@ -453,10 +472,15 @@ function startTracking(route,direction,eta,lat,lon){
   locationErrorText=err.code===1?"Konum izni verilmedi. Tarayıcı konum iznini aç.":"Konum alınamadı. GPS ve interneti kontrol et.";
   document.getElementById("trackingStatus").textContent=locationErrorText;
  },{enableHighAccuracy:true,maximumAge:15000,timeout:20000});
- speakAlert(route+" otobüsü takibe alındı. Durağa yetişme süren hesaplanıyor.");
+ speakAlert(route+" otobüsü takibe alındı. Senin ve otobüsün durağa uzaklığı hesaplanıyor.");
 }
 function stopTracking(){
  tracking=null; userPosition=null; trackingBusSeen=false; lastTrackedEta=null;
+ if(trackedUserMarker&&map)map.removeLayer(trackedUserMarker);
+ if(trackedBusMarker&&map)map.removeLayer(trackedBusMarker);
+ if(trackedWalkLine&&map)map.removeLayer(trackedWalkLine);
+ if(trackedBusLine&&map)map.removeLayer(trackedBusLine);
+ trackedUserMarker=trackedBusMarker=trackedWalkLine=trackedBusLine=null;
  announcedAlerts.clear();
  if(locationWatchId!==null){navigator.geolocation.clearWatch(locationWatchId);locationWatchId=null;}
  document.getElementById("trackingStatus").textContent="Takip bırakıldı. Telefonun konumunu izlemeyi durdurdum.";
@@ -488,30 +512,41 @@ function updateTracking(){
   return;
  }
  const meters=distanceMeters(userPosition.lat,userPosition.lon,stopLat,stopLon);
- // Walking estimate includes a modest allowance for street layout; it is approximate, not a routed navigation result.
+ // Approximate walking estimate; not turn-by-turn road routing.
  const walkMinutes=Math.max(1,Math.ceil((meters*1.3/1000)/4.5*60));
+ const busHasGps=Number.isFinite(Number(tracking.lat))&&Number.isFinite(Number(tracking.lon))&&Math.abs(Number(tracking.lat))<=90&&Math.abs(Number(tracking.lon))<=180&&(Number(tracking.lat)!==0||Number(tracking.lon)!==0);
+ const busMeters=busHasGps?distanceMeters(Number(tracking.lat),Number(tracking.lon),stopLat,stopLon):null;
+ if(map){
+  if(trackedUserMarker)map.removeLayer(trackedUserMarker);if(trackedBusMarker)map.removeLayer(trackedBusMarker);
+  if(trackedWalkLine)map.removeLayer(trackedWalkLine);if(trackedBusLine)map.removeLayer(trackedBusLine);
+  trackedUserMarker=L.marker([userPosition.lat,userPosition.lon]).addTo(map).bindPopup("Senin konumun");
+  trackedWalkLine=L.polyline([[userPosition.lat,userPosition.lon],[stopLat,stopLon]],{color:"#45a7ff",weight:4,dashArray:"5,7"}).addTo(map);
+  if(busHasGps){trackedBusMarker=L.marker([Number(tracking.lat),Number(tracking.lon)]).addTo(map).bindPopup(tracking.route+" otobüsü");trackedBusLine=L.polyline([[Number(tracking.lat),Number(tracking.lon)],[stopLat,stopLon]],{color:"#35d58a",weight:4,dashArray:"7,7"}).addTo(map);}
+  const bounds=[[userPosition.lat,userPosition.lon],[stopLat,stopLon]];if(busHasGps)bounds.push([Number(tracking.lat),Number(tracking.lon)]);map.fitBounds(bounds,{padding:[35,35],maxZoom:15});
+ }
  const eta=Number.isFinite(tracking.eta)?tracking.eta:null;
  const leaveIn=eta===null?null:eta-walkMinutes;
  let message="Takip edilen: "+tracking.route+" · "+tracking.direction+"\n";
  message+="Aydos durağına yaklaşık "+(meters>=1000?(meters/1000).toFixed(1)+" km":Math.round(meters)+" metre")+" var.\n";
  message+="Tahmini yürüme süren: "+walkMinutes+" dakika.\n";
+ message+="Otobüsün durağa uzaklığı: "+(busMeters===null?"GPS bilgisi yok":(busMeters>=1000?(busMeters/1000).toFixed(2)+" km":Math.round(busMeters)+" metre"))+".\n";
  message+="Otobüsün durağa tahmini: "+(eta===null?"bilinmiyor":eta+" dakika")+".\n";
  if(leaveIn!==null){
   if(leaveIn>15){
    message+="Durağa gitmek için yaklaşık "+leaveIn+" dakika sonra çıkabilirsin.";
   }else if(leaveIn>5){
-   message+="Hazırlan. Durağa gitmek için yaklaşık "+leaveIn+" dakikan kaldı.";
-   announceOnce("15","Ahmet, otobüse yetişmek için hazırlanmaya başla. Durağa gitmek için yaklaşık 15 dakikan kaldı.");
+   message+="Hazırlan. Otobüse yetişmek için yaklaşık "+leaveIn+" dakikan var.";
+   announceOnce("prepare","Ahmet, hazırlanmaya başla. Otobüse yetişmek için yaklaşık "+leaveIn+" dakikan var.");
   }else if(leaveIn>0){
-   message+="Hemen yola çık. Durağa yetişmek için yaklaşık "+leaveIn+" dakikan kaldı.";
-   announceOnce("5","Ahmet, hemen yola çık. Otobüse yetişmek için yaklaşık 5 dakikan kaldı.");
+   message+="Hemen yola çık. Otobüse yetişmek için yaklaşık "+leaveIn+" dakikan kaldı.";
+   announceOnce("urgent","Ahmet, hemen yola çık. Otobüse yetişmek için yaklaşık "+leaveIn+" dakikan kaldı.");
   }else{
    message+="Şimdi yola çıkman gerekiyor; otobüs beklenenden erken gelebilir.";
    announceOnce("go","Ahmet, hemen durağa doğru yola çık. Otobüs yaklaşıyor.");
   }
   if(eta<=0){
-   message+="\nOtobüs durağa ulaşmış veya geçmiş olabilir.";
-   announceOnce("passed","Ahmet, otobüs durağa ulaşmış veya geçmiş olabilir. Durağı kontrol et.");
+   message+="\nOtobüs durağa ulaşmış veya geçmiş olabilir. Canlı veri tek başına geçtiğini kesin doğrulamaz.";
+   announceOnce("passed","Ahmet, otobüs durağa ulaşmış veya geçmiş olabilir. Lütfen haritayı ve durağı kontrol et.");
   }
  }
  message+="\n\nNot: Yürüme süresi yaklaşık hesaplanır; trafik, yokuş ve canlı otobüs verisi değişebilir.";
