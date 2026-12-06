@@ -103,7 +103,7 @@ input{
 <h3>🔔 Otobüsümü Takip Et</h3>
 <div class="small">Bir otobüs kartındaki “Bu otobüsü takip et” düğmesine bas. Telefon konumuna göre Aydos durağına yürüme süren hesaplanır.</div>
 <div id="trackingStatus" class="stop-track">Henüz takip edilen otobüs yok.</div>
-<button class="action" id="stopTrackingBtn" onclick="stopTracking()" style="display:none;background:#9b3434">Takibi Durdur</button>
+<button class="action" id="stopTrackingBtn" onclick="stopTracking()" style="display:none;background:#9b3434">Takibi Bırak</button>
 </div>
 
 <div class="panel">
@@ -459,7 +459,7 @@ function stopTracking(){
  tracking=null; userPosition=null; trackingBusSeen=false; lastTrackedEta=null;
  announcedAlerts.clear();
  if(locationWatchId!==null){navigator.geolocation.clearWatch(locationWatchId);locationWatchId=null;}
- document.getElementById("trackingStatus").textContent="Otobüs takibi durduruldu.";
+ document.getElementById("trackingStatus").textContent="Takip bırakıldı. Telefonun konumunu izlemeyi durdurdum.";
  document.getElementById("stopTrackingBtn").style.display="none";
 }
 function announceOnce(key,message){
@@ -577,8 +577,18 @@ function listen(){
  rec.lang="tr-TR";
 
  rec.onresult=e=>{
-  document.getElementById("question").value=
-   e.results[0][0].transcript;
+  const spoken=e.results[0][0].transcript.trim();
+  const normalized=spoken.toLocaleLowerCase("tr-TR");
+  if(normalized.includes("takibi bırak")||normalized.includes("takibi durdur")||normalized.includes("takibi kapat")){
+   if(tracking){
+    stopTracking();
+    speakAlert("Otobüs takibi bırakıldı. Telefon konumunu izlemeyi durdurdum.");
+   }else{
+    speakAlert("Şu anda takip edilen bir otobüs yok.");
+   }
+   return;
+  }
+  document.getElementById("question").value=spoken;
   ask();
  };
 
