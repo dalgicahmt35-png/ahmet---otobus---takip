@@ -250,7 +250,20 @@ async function nearestRouteStop(bus){
   const distance=haversine(Number(bus.lat),Number(bus.lon),lat,lon);
   if(!best||distance<best.distance)best={name:pickField(stop,["stop_name","stopName","name","durak_adi","durakAdi","durak"])||"Durak adı verisi yok",distance,index,lat,lon};
  }
- return best&&best.distance<2500?best:null;
+ if(best&&best.distance<2500){
+  let targetIndex=-1,targetDistance=Infinity;
+  for(let index=0;index<stops.length;index++){
+   const stop=stops[index];
+   const lat=Number(pickField(stop,["lat","latitude","enlem","stop_lat","stopLat"]));
+   const lon=Number(pickField(stop,["lon","lng","longitude","boylam","stop_lon","stopLon"]));
+   if(!Number.isFinite(lat)||!Number.isFinite(lon))continue;
+   const distance=haversine(lat,lon,stopLat,stopLon);
+   if(distance<targetDistance){targetDistance=distance;targetIndex=index;}
+  }
+  if(targetIndex>=0&&targetDistance<500)best.remainingStops=Math.abs(targetIndex-best.index);
+  return best;
+ }
+ return null;
 }
 function busCard(bus,direction){
  const mapUrl="https://www.google.com/maps/dir/?api=1&origin="
